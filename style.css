@@ -79,3 +79,5 @@ table.fees { table-layout: fixed; font-size: 14px; }
 .fees th:first-child, .fees td:first-child { width: 32%; }
 .fees td { white-space: normal; padding: 8px 4px; }
 .fees td .small { font-size: 12px; }
+.orgbtn { display: inline-block; margin-top: 8px; color: #bbb; font-size: 13px; text-decoration: none; border: 1px solid #333; border-radius: 99px; padding: 8px 14px; }
+.orgbtn:hover { border-color: var(--red); color: #fff; }

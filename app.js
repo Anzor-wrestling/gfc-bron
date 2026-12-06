@@ -68,6 +68,8 @@ async function boot() {
   } catch (ex) { return closed(ex.message); }
   $('#tag').textContent = E.tag || 'GFC';
   $('#mainLink').href = 'https://gfc.gurgteam.asia/event/' + encodeURIComponent(E.id);
+  // организатор: открыть/закрыть бронь, время взвешивания, взносы - в админке основного сайта
+  $('#orgLink').href = `https://gfc.gurgteam.asia/admin#/event/${encodeURIComponent(E.id)}/main`;
   document.title = `Бронь места · ${E.tag || E.title}`;
   render();
 }
