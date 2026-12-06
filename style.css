@@ -98,3 +98,13 @@ form > *, .row2 > *, label.f { min-width: 0; }
 input { max-width: 100%; }
 .row2 { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
 input[type=date], input[type=time] { font-size: 15px; padding: 12px 8px; }
+textarea { width: 100%; font: 16px Inter, sans-serif; color: #fff; background: #0f0f0f; border: 1px solid #333; border-radius: 10px; padding: 12px 14px; outline: none; resize: vertical; }
+.cash .ico { color: var(--red); }
+.note { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--gold); background: rgba(255,255,255,.04); border-radius: 6px; white-space: pre-line; font-size: 15px; }
+.olist { display: grid; gap: 8px; margin-top: 10px; max-height: 70vh; overflow: auto; }
+.orow { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.orow > * { min-width: 0; }
+.orow.off { opacity: .5; }
+.orow .on { font: 700 15px var(--head); color: var(--mute); }
+.orow a { color: inherit; }
+.btn.sm { width: auto; min-height: 40px; padding: 8px 12px; font-size: 13px; }
