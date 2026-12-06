@@ -16,7 +16,7 @@ const LEVEL_HELP = { novice: 'первые соревнования', intermedia
 const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
 
 async function api(path, opt = {}) {
-  const r = await fetch(API + path, { method: opt.method || 'GET', headers: opt.body ? { 'Content-Type': 'application/json' } : {}, body: opt.body ? JSON.stringify(opt.body) : undefined });
+  const r = await fetch(API + path, { method: opt.method || 'GET', credentials: 'include', headers: opt.body ? { 'Content-Type': 'application/json' } : {}, body: opt.body ? JSON.stringify(opt.body) : undefined });
   let j = null; try { j = await r.json(); } catch {}
   if (!r.ok) throw new Error((j && j.error) || 'Сервер не ответил. Проверьте интернет и попробуйте ещё раз.');
   return j;
@@ -68,8 +68,7 @@ async function boot() {
   } catch (ex) { return closed(ex.message); }
   $('#tag').textContent = E.tag || 'GFC';
   $('#mainLink').href = 'https://gfc.gurgteam.asia/event/' + encodeURIComponent(E.id);
-  // организатор: открыть/закрыть бронь, время взвешивания, взносы - в админке основного сайта
-  $('#orgLink').href = `https://gfc.gurgteam.asia/admin#/event/${encodeURIComponent(E.id)}/main`;
+  $('#orgLink').onclick = (x) => { x.preventDefault(); orgPanel(); };
   document.title = `Бронь места · ${E.tag || E.title}`;
   render();
 }
@@ -202,4 +201,96 @@ function done(r, discs) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
   $('#more').onclick = async () => { try { E = await api('/api/events/' + encodeURIComponent(e.id)); } catch {} render(); window.scrollTo({ top: 0 }); };
 }
+
+// ======================= Организатору: настройки брони и задачи =======================
+// Вход - тем же паролем, что и в админку gfc.gurgteam.asia. Данные хранятся там же.
+async function orgPanel() {
+  window.scrollTo({ top: 0 });
+  let who = {};
+  try { who = await api('/api/whoami'); } catch {}
+  if (who.role !== 'admin') return orgLogin();
+  let e;
+  try { e = await api('/api/admin/events/' + encodeURIComponent(E.id)); } catch (ex) { return orgLogin(ex.message); }
+  const wIn = String(e.weighIn || '');
+  const bk = e.bookings || [];
+  const cnt = (st) => bk.filter((b) => b.status === st).length;
+  const slots = {};
+  for (const b of bk) if (b.status !== 'cancelled') slots[b.slot || '-'] = (slots[b.slot || '-'] || 0) + 1;
+  const tasks = (e.tasks || []).map((t) => ({ ...t }));
+  const done = tasks.filter((t) => t.done).length;
+  const today = todayKz();
+  $('#app').innerHTML = `
+  <section class="hero"><div class="kicker"><span>Организатору</span></div><h1>${esc(e.title)}</h1>
+    <div class="meta">Настройки брони и список дел. Меняется сразу и на основном сайте.</div></section>
+  <div class="card"><h2>Брони</h2>
+    <div class="row2" style="text-align:center"><div class="fact"><div class="l">Ждут оплаты</div><div class="v" style="font-size:26px">${cnt('new')}</div></div><div class="fact"><div class="l">Оформлено</div><div class="v" style="font-size:26px">${cnt('paid')}</div></div></div>
+    ${Object.keys(slots).length ? `<div class="mine" style="margin-top:10px">${Object.entries(slots).sort().map(([s, n]) => `<div>${esc(s.replace('-', '–'))}: <b>${n}</b> чел.</div>`).join('')}</div>` : ''}
+    <a class="btn ghost" style="margin-top:12px" href="https://gfc.gurgteam.asia/admin#/event/${esc(e.id)}/books" target="_blank" rel="noopener">Список броней и «Оплачено» →</a>
+  </div>
+  <div class="card"><h2>Настройки брони</h2>
+  <form id="of">
+    <label class="check"><input type="checkbox" name="bookOpen" ${e.bookOpen ? 'checked' : ''}><span><b>Бронь открыта</b> - родители могут бронировать места на этом сайте</span></label>
+    <div class="row2">
+      <label class="f">Взвешивание: дата<input name="wDate" type="date" value="${esc(wIn.slice(0, 10))}"></label>
+      <label class="f">Начало<input name="wFrom" type="time" value="${esc(wIn.slice(11, 16))}"></label>
+    </div>
+    <div class="row2">
+      <label class="f">Конец взвешивания<input name="weighEnd" type="time" value="${esc(e.weighEnd || '')}"></label>
+      <label class="f">Лимит участников<input name="maxParticipants" type="number" min="0" inputmode="numeric" value="${e.maxParticipants || ''}" placeholder="без лимита"></label>
+    </div>
+    <label class="f">Адрес взвешивания<input name="weighPlace" value="${esc(e.weighPlace || '')}"></label>
+    <div class="small mute">Окна прихода делаются сами: по часу от начала до конца взвешивания. Взносы, дисциплины и категории - в админке основного сайта.</div>
+    <div id="oerr"></div>
+    <button class="btn">Сохранить</button>
+  </form></div>
+  <div class="card"><h2>Задачи</h2>
+    ${tasks.length ? `<div class="small mute">Сделано ${done} из ${tasks.length}</div><div style="height:8px;background:#222;border-radius:99px;overflow:hidden;margin:6px 0 10px"><div style="height:100%;width:${Math.round((done / tasks.length) * 100)}%;background:var(--green)"></div></div>` : ''}
+    <div id="tl">${tasks.map((t, i) => `<div class="task ${t.done ? 'done' : ''}" data-i="${i}">
+      <label class="task-ch"><input type="checkbox" data-td ${t.done ? 'checked' : ''}><span></span></label>
+      <div class="task-tx"><div class="task-t">${esc(t.text)}</div>${t.due || t.who ? `<div class="small mute">${t.due ? `<span style="${!t.done && t.due < today ? 'color:#ff6b6b' : ''}">до ${dayText(t.due)}</span>` : ''}${t.due && t.who ? ' · ' : ''}${esc(t.who || '')}</div>` : ''}</div>
+      <button type="button" class="tdel" data-tx aria-label="Удалить">✕</button></div>`).join('') || '<div class="small mute" style="padding:8px 0">Задач пока нет.</div>'}</div>
+    <form id="tf" style="margin-top:12px">
+      <label class="f">Новая задача<input name="text" maxlength="300" placeholder="Например: заказать медали" autocomplete="off"></label>
+      <div class="row2"><label class="f">Срок<input name="due" type="date"></label><label class="f">Кто<input name="who" maxlength="40" placeholder="Имя"></label></div>
+      <button class="btn ghost">Добавить задачу</button>
+    </form>
+  </div>
+  <div style="display:grid;gap:10px;margin:14px 0">
+    <button class="btn ghost" id="oback">← К форме брони</button>
+    <button class="btn ghost" id="oout">Выйти</button>
+  </div>`;
+  const f = $('#of');
+  f.onsubmit = async (x) => {
+    x.preventDefault();
+    const body = { bookOpen: f.bookOpen.checked, weighEnd: f.weighEnd.value, weighPlace: f.weighPlace.value.trim(), maxParticipants: f.maxParticipants.value || 0 };
+    if (f.wDate.value) body.weighIn = `${f.wDate.value}T${f.wFrom.value || '09:00'}`;
+    if (body.weighEnd && f.wFrom.value && body.weighEnd <= f.wFrom.value) return ($('#oerr').innerHTML = '<div class="err">Конец взвешивания должен быть позже начала</div>');
+    try { await api('/api/admin/events/' + encodeURIComponent(e.id), { method: 'PUT', body }); E = await api('/api/events/' + encodeURIComponent(e.id)); orgPanel(); toastB('Сохранено'); }
+    catch (ex) { $('#oerr').innerHTML = `<div class="err">${esc(ex.message)}</div>`; }
+  };
+  const saveTasks = async () => { try { await api(`/api/admin/events/${encodeURIComponent(e.id)}/tasks`, { method: 'PUT', body: { tasks } }); orgPanel(); } catch (ex) { toastB(ex.message); } };
+  $$('[data-td]').forEach((c) => (c.onchange = () => { const t = tasks[+c.closest('[data-i]').dataset.i]; t.done = c.checked; t.doneAt = c.checked ? new Date().toISOString() : ''; saveTasks(); }));
+  $$('[data-tx]').forEach((b) => (b.onclick = () => { if (confirm('Удалить задачу?')) { tasks.splice(+b.closest('[data-i]').dataset.i, 1); saveTasks(); } }));
+  $('#tf').onsubmit = (x) => { x.preventDefault(); const t = x.target; const text = t.text.value.trim(); if (!text) return t.text.focus(); tasks.push({ text, due: t.due.value, who: t.who.value.trim(), done: false }); saveTasks(); };
+  $('#oback').onclick = () => { render(); window.scrollTo({ top: 0 }); };
+  $('#oout').onclick = async () => { try { await api('/api/logout', { method: 'POST' }); } catch {} render(); };
+}
+function orgLogin(msg) {
+  $('#app').innerHTML = `<section class="hero"><div class="kicker"><span>Организатору</span></div><h1>Вход</h1>
+    <div class="meta">Пароль тот же, что в админке gfc.gurgteam.asia.</div></section>
+    <div class="card"><form id="lf">
+      <label class="f">Пароль организатора<input name="password" type="password" autocomplete="current-password" required></label>
+      <div id="lerr">${msg ? `<div class="err">${esc(msg)}</div>` : ''}</div>
+      <button class="btn">Войти</button>
+      <button type="button" class="btn ghost" id="lback">← К форме брони</button>
+    </form></div>`;
+  $('#lback').onclick = () => render();
+  $('#lf').onsubmit = async (x) => {
+    x.preventDefault();
+    try { await api('/api/admin/login', { method: 'POST', body: { password: x.target.password.value } }); orgPanel(); }
+    catch (ex) { $('#lerr').innerHTML = `<div class="err">${esc(ex.message)}${/fetch|сервер/i.test(ex.message) ? '' : ''}</div>`; }
+  };
+  $('[name=password]').focus();
+}
+function toastB(t) { const d = document.createElement('div'); d.className = 'toastb'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2500); }
 boot();
