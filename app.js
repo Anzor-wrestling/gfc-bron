@@ -80,7 +80,7 @@ function heroHtml() {
   <div class="card cash"><div class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg></div><div>
     <b class="t">Взвешивание</b>
     ${e.weighIn ? `<div><b>${weighText(e)}</b> · ${esc(e.weighPlace || e.place || '')}</div>` : '<div>Дата взвешивания появится позже.</div>'}
-    <div class="small mute" style="margin-top:4px">Запишитесь заранее и выберите удобное время - так мы будем знать, сколько бойцов придёт, и взвесим всех без очереди. Регистрация на турнир - после взвешивания.${b.until ? ` Запись открыта до ${dayText(b.until)}.` : ''}</div>
+    <div class="small mute" style="margin-top:4px">Запишитесь заранее и выберите удобное время - так мы будем знать, сколько бойцов придёт, и взвесим всех без очереди. Регистрация на турнир - после взвешивания.${b.weighDay ? ` Запись открыта до ${dayText(new Date(new Date(b.until && b.until < b.weighDay ? b.until + 'T12:00' : b.weighDay + 'T12:00').getTime() - (b.until && b.until < b.weighDay ? 0 : 864e5)).toISOString().slice(0, 10))} включительно.` : ''}</div>
     ${b.note ? `<div class="note">${esc(b.note)}</div>` : ''}
   </div></div>`;
 }
@@ -215,7 +215,7 @@ async function orgPanel() {
   </div>
   <div class="card"><h2>Настройки записи</h2>
   <form id="of">
-    <label class="check"><input type="checkbox" name="bookOpen" ${e.bookOpen ? 'checked' : ''}><span><b>Запись открыта</b> - родители могут записываться на этом сайте${e.published ? '' : '. <b style="color:#ff6b6b">Турнир не опубликован на основном сайте - пока его не видно.</b>'}</span></label>
+    <label class="check"><input type="checkbox" name="bookOn" ${e.bookOff ? '' : 'checked'}><span><b>Запись открыта</b> - родители записываются в любое время, в день взвешивания запись закрывается сама${e.published ? '' : '. <b style="color:#ff6b6b">Турнир не опубликован на основном сайте - пока его не видно.</b>'}</span></label>
     <div class="row2">
       <label class="f">Взвешивание: дата<input name="wDate" type="date" value="${esc(wIn.slice(0, 10))}"></label>
       <label class="f">Адрес взвешивания<input name="weighPlace" value="${esc(e.weighPlace || '')}" placeholder="если не там же, где турнир"></label>
@@ -231,7 +231,7 @@ async function orgPanel() {
       <label class="f">Запись до (включительно)<input name="bookUntil" type="date" value="${esc(e.bookUntil || '')}"></label>
     </div>
     <label class="f">Сообщение для родителей<textarea name="bookNote" rows="3" maxlength="500" placeholder="Например: вход со двора, возьмите сменную обувь">${esc(e.bookNote || '')}</textarea></label>
-    <div class="small mute">Окна прихода делаются сами из начала и конца взвешивания. Дисциплины, категории и регистрация на турнир - в админке основного сайта.</div>
+    <div class="small mute">Если указан конец взвешивания - родители выбирают время прихода (окна делаются сами). Без конца - просто записываются. Дисциплины, категории и регистрация на турнир - в админке основного сайта.</div>
     <div id="oerr"></div>
     <button class="btn">Сохранить</button>
   </form></div>
@@ -284,11 +284,11 @@ async function orgPanel() {
   const f = $('#of');
   f.onsubmit = async (x) => {
     x.preventDefault();
-    const body = { bookOpen: f.bookOpen.checked, weighEnd: f.weighEnd.value, weighPlace: f.weighPlace.value.trim(), bookStep: +((f.querySelector('[name=bookStep]:checked') || {}).value || 60),
+    const body = { bookOff: !f.bookOn.checked, weighEnd: f.weighEnd.value, weighPlace: f.weighPlace.value.trim(), bookStep: +((f.querySelector('[name=bookStep]:checked') || {}).value || 60),
       bookLimit: f.bookLimit.value || 0, bookUntil: f.bookUntil.value, bookNote: f.bookNote.value.trim() };
     if (f.wDate.value) body.weighIn = `${f.wDate.value}T${f.wFrom.value || '09:00'}`;
     if (body.weighEnd && f.wFrom.value && body.weighEnd <= f.wFrom.value) return ($('#oerr').innerHTML = '<div class="err">Конец взвешивания должен быть позже начала</div>');
-    if (body.bookOpen && (!f.wDate.value || !body.weighEnd)) return ($('#oerr').innerHTML = '<div class="err">Чтобы открыть запись, укажите дату, начало и конец взвешивания</div>');
+    if (!body.bookOff && !f.wDate.value) return ($('#oerr').innerHTML = '<div class="err">Чтобы открыть запись, укажите дату взвешивания</div>');
     try { await api('/api/admin/events/' + encodeURIComponent(e.id), { method: 'PUT', body }); E = await api('/api/events/' + encodeURIComponent(e.id)); toastB('Сохранено'); orgPanel(); }
     catch (ex) { $('#oerr').innerHTML = `<div class="err">${esc(ex.message)}</div>`; }
   };
