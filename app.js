@@ -24,6 +24,41 @@ async function api(path, opt = {}) {
 
 const todayKz = () => new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
 
+// ---------- взносы (только показать: оплата при регистрации на взвешивании) ----------
+const money = (n) => (+n || 0).toLocaleString('ru-RU') + ' ₸';
+const feeKzt = (v) => { v = +v || 0; return v > 0 && v < 1000 ? v * 1000 : v; };
+const isLate = (e) => !!(e.pricing && e.pricing.earlyUntil && todayKz() > e.pricing.earlyUntil);
+const pricedLevels = (e) => Object.keys(LEVELS).filter((l) => e.pricing && e.pricing.levels && e.pricing.levels[l] && (e.pricing.levels[l].e1 || e.pricing.levels[l].l1));
+const PAY_LINE = 'Сейчас платить ничего не нужно. Взнос оплачивается при регистрации - на взвешивании, наличными.';
+function feesHtml(e) {
+  const lv = pricedLevels(e);
+  if (!lv.length) return '';
+  const L = e.pricing.levels, late = isLate(e), multi = (e.disciplines || []).length > 1, ed = e.pricing.earlyUntil;
+  const cell = (r, k1, k2) => `${money(feeKzt(r[k1]))}${multi && r[k2] ? `<div class="small mute">2 дисц.: ${money(feeKzt(r[k2]))}</div>` : ''}`;
+  return `<h3 class="ph">Взнос за участие</h3>
+    <table class="fees"><tr><th></th><th class="${late ? '' : 'now'}">Ранний${ed ? `<br><span style="text-transform:none;letter-spacing:0">до ${dayText(ed)}</span>` : ''}</th><th class="${late ? 'now' : ''}">Поздний</th></tr>
+    ${lv.map((l) => `<tr><td>${LEVELS[l]}</td><td class="${late ? '' : 'now'}">${cell(L[l], 'e1', 'e2')}</td><td class="${late ? 'now' : ''}">${L[l].l1 ? cell(L[l], 'l1', 'l2') : '-'}</td></tr>`).join('')}</table>
+    ${multi ? '<div class="small mute" style="margin-top:6px">2 дисциплины - если боец выступает в обеих.</div>' : ''}`;
+}
+// ---------- коротко о турнире (положение) ----------
+function rulesHtml(e) {
+  const discs = e.disciplines || [];
+  const groups = parseGroups(e.groups);
+  const li = (t, v) => (v ? `<div class="prow"><span>${t}</span><b>${v}</b></div>` : '');
+  return `<div class="card"><h2>Положение турнира</h2>
+    ${li('Турнир', `${dayText(e.date)}${timeText(e.date) ? ', ' + timeText(e.date) : ''} · ${esc(e.place || '')}`)}
+    ${discs.length ? li('Дисциплины', discs.map((d) => `${esc(d.name)}${d.date && d.date.slice(0, 10) !== String(e.date).slice(0, 10) ? ` <span class="mute small">(${dayText(d.date)})</span>` : ''}`).join('<br>')) : li('Дисциплина', esc(e.discipline || ''))}
+    ${li('Взвешивание', e.weighIn ? `${weighText(e)} · ${esc(e.weighPlace || e.place || '')}` : '')}
+    ${li('Уровни', 'Новичок, продолжающий, профи - сетки по уровню, возрасту и весу')}
+    <div class="paynote">${PAY_LINE}</div>
+    ${feesHtml(e)}
+    ${groups.length ? `<details class="pd"><summary>Возраст и весовые категории</summary><table class="fees cats">${groups.map((g) => `<tr><td>${esc(g.label)}</td><td>${g.weights.map((w) => `до ${w}`).join(', ')}${g.weights.length ? `, свыше ${g.weights.at(-1)}` : ''} кг</td></tr>`).join('')}</table><div class="small mute" style="margin-top:6px">Категория определяется по возрасту и весу на взвешивании.</div></details>` : ''}
+    <details class="pd"><summary>Что взять на взвешивание</summary><ul class="docs"><li>Свидетельство о рождении или удостоверение</li><li>Разрешение от родителей (можно от руки)</li><li>Взнос наличными - оплата при регистрации</li></ul></details>
+    ${e.description ? `<details class="pd"><summary>Подробнее о турнире</summary><div class="desc">${esc(e.description)}</div></details>` : ''}
+    <a class="btn ghost" style="margin-top:12px" href="https://gfc.gurgteam.asia/event/${esc(e.id)}">Полное положение на сайте турнира</a>
+  </div>`;
+}
+
 // ---------- категории ----------
 function parseGroups(txt) {
   const out = [];
@@ -80,13 +115,13 @@ function heroHtml() {
   <div class="card cash"><div class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg></div><div>
     <b class="t">Взвешивание</b>
     ${e.weighIn ? `<div><b>${weighText(e)}</b> · ${esc(e.weighPlace || e.place || '')}</div>` : '<div>Дата взвешивания появится позже.</div>'}
-    <div class="small mute" style="margin-top:4px">Запишитесь заранее и выберите удобное время - так мы будем знать, сколько бойцов придёт, и взвесим всех без очереди. Регистрация на турнир - после взвешивания.${b.weighDay ? ` Запись открыта до ${dayText(new Date(new Date(b.until && b.until < b.weighDay ? b.until + 'T12:00' : b.weighDay + 'T12:00').getTime() - (b.until && b.until < b.weighDay ? 0 : 864e5)).toISOString().slice(0, 10))} включительно.` : ''}</div>
+    <div class="small mute" style="margin-top:4px">Запишитесь заранее и выберите удобное время - так мы будем знать, сколько бойцов придёт, и взвесим всех без очереди. Регистрация на турнир и оплата взноса - на взвешивании.${b.weighDay ? ` Запись открыта до ${dayText(new Date(new Date(b.until && b.until < b.weighDay ? b.until + 'T12:00' : b.weighDay + 'T12:00').getTime() - (b.until && b.until < b.weighDay ? 0 : 864e5)).toISOString().slice(0, 10))} включительно.` : ''}</div>
     ${b.note ? `<div class="note">${esc(b.note)}</div>` : ''}
   </div></div>`;
 }
 function render() {
   const e = E, b = e.book || {};
-  if (!b.open) return ($('#app').innerHTML = heroHtml() + `<div class="card closed"><h2 style="justify-content:center">Запись закрыта</h2><p>${esc(b.reason || 'Запись на взвешивание сейчас закрыта.')}</p><a class="btn ghost" href="https://gfc.gurgteam.asia/event/${esc(e.id)}">Страница турнира</a></div>` + mineHtml());
+  if (!b.open) return ($('#app').innerHTML = heroHtml() + `<div class="card closed"><h2 style="justify-content:center">Запись закрыта</h2><p>${esc(b.reason || 'Запись на взвешивание сейчас закрыта.')}</p><a class="btn ghost" href="https://gfc.gurgteam.asia/event/${esc(e.id)}">Страница турнира</a></div>` + rulesHtml(e) + mineHtml());
   const last = store.get('bron:last', {});
   const multi = (e.disciplines || []).length > 1;
   const lv = ['novice', 'intermediate', 'pro'];
@@ -115,10 +150,10 @@ function render() {
       <div class="small mute">Выберите время, когда в зале меньше людей, - пройдёте быстрее.</div></div>` : ''}
     <label class="f">Телефон родителя или тренера<input name="phone" type="tel" autocomplete="tel" inputmode="tel" value="${esc(last.phone || '')}" placeholder="+7 7__ ___ __ __" required></label>
     <label class="hp" aria-hidden="true">Сайт<input name="website" tabindex="-1" autocomplete="off"></label>
-    <label class="check"><input type="checkbox" name="agree" required><span>Понимаю: это <b>предварительная запись</b>. На турнир боец регистрируется после взвешивания. С собой - документ бойца и разрешение от родителей.</span></label>
+    <label class="check"><input type="checkbox" name="agree" required><span>Понимаю: это <b>предварительная запись</b>. Регистрация на турнир и <b>оплата взноса - на взвешивании</b>, наличными. С собой - документ бойца и разрешение от родителей.</span></label>
     <div id="err"></div>
     <button class="btn" id="go">Записаться на взвешивание</button>
-  </form></div>` + mineHtml();
+  </form></div>` + rulesHtml(e) + mineHtml();
   const f = $('#bf');
   const upd = () => {
     const age = parseInt(f.age.value, 10), w = parseFloat(String(f.weight.value).replace(',', '.'));
@@ -169,8 +204,8 @@ function done(r, discs) {
     ${dn ? `<div class="mute">${esc(dn)}</div>` : ''}
     <div class="facts">
       <div class="fact"><div class="l">Взвешивание</div><div class="v">${dayText(e.weighIn)}${r.slot ? ', ' + esc(r.slot.replace('-', '–')) : timeText(e.weighIn) ? ', ' + timeText(e.weighIn) : ''}</div><div class="small">${esc(e.weighPlace || e.place || '')}</div></div>
-      <div class="fact"><div class="l">С собой</div><ul class="docs"><li>Свидетельство о рождении или удостоверение</li><li>Разрешение от родителей (можно от руки)</li></ul></div>
-      <div class="fact" style="border:2px solid var(--red)"><div class="l">Что дальше</div><div class="small">Придите на взвешивание в выбранное время и назовите номер записи. После взвешивания боец регистрируется на турнир - тогда он появится в списке участников.</div></div>
+      <div class="fact"><div class="l">С собой</div><ul class="docs"><li>Свидетельство о рождении или удостоверение</li><li>Разрешение от родителей (можно от руки)</li><li>Взнос наличными</li></ul></div>
+      <div class="fact" style="border:2px solid var(--red)"><div class="l">Что дальше</div><div class="small">Придите на взвешивание и назовите номер записи. Там боец регистрируется на турнир и оплачивает взнос - после этого он появится в списке участников.</div></div>
     </div>
     <p class="small mute" style="margin:14px 0">Сделайте скриншот этого экрана.</p>
     <div style="display:grid;gap:10px">

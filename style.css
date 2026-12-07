@@ -108,3 +108,14 @@ textarea { width: 100%; font: 16px Inter, sans-serif; color: #fff; background: #
 .orow .on { font: 700 15px var(--head); color: var(--mute); }
 .orow a { color: inherit; }
 .btn.sm { width: auto; min-height: 40px; padding: 8px 12px; font-size: 13px; }
+.prow { display: grid; grid-template-columns: 110px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.prow > * { min-width: 0; }
+.prow > span { color: var(--mute); }
+.paynote { margin: 14px 0 4px; padding: 12px 14px; border: 2px solid var(--red); border-radius: 10px; font-weight: 600; font-size: 15px; }
+.ph { font: 700 16px var(--head); text-transform: uppercase; letter-spacing: .04em; margin: 16px 0 8px; }
+.pd { border-top: 1px solid var(--line); padding: 10px 0; }
+.pd summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+.pd[open] summary { margin-bottom: 8px; }
+.fees.cats td { font-size: 14px; }
+.desc { white-space: pre-line; font-size: 14.5px; color: var(--mute); }
+.fees.cats td { text-align: left; } .fees.cats td:first-child { white-space: nowrap; width: 90px; }
